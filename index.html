@@ -308,15 +308,25 @@ if(synth){ loadVoices(); synth.onvoiceschanged = loadVoices; setTimeout(loadVoic
 
 function speak(text, lang, onend){
   if(!synth){ onend&&onend(); return; }
-  synth.cancel();
+  // iOS: 何も再生していないときに cancel→speak すると無音になることがあるので、再生中のときだけ止める
+  const busy = synth.speaking || synth.pending;
+  if(busy) synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const uri = lang==='ja'?$('vJa').value:lang==='reply'?$('vReply').value:$('vEn').value;
   const v = voices.find(x=>x.voiceURI===uri);
   if(v){u.voice=v;u.lang=v.lang}else{u.lang = lang==='ja'?'ja-JP':'en-US'}
   u.rate = lang==='ja'?state.rateJa:state.rate;
   if(onend){ u.onend=onend; }
-  synth.speak(u);
+  const go=()=>{ if(synth.paused) synth.resume(); synth.speak(u); };
+  if(busy) setTimeout(go,80); else go();
 }
+// iOS: 最初のタップの中で一度だけ音声を鳴らして読み上げを有効にする
+(function(){
+  if(!synth) return;
+  const unlock=()=>{ try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){}
+    document.removeEventListener('touchend',unlock,true); document.removeEventListener('click',unlock,true); };
+  document.addEventListener('touchend',unlock,true); document.addEventListener('click',unlock,true);
+})();
 
 /* ---------- Deck ---------- */
 function buildOrder(){
